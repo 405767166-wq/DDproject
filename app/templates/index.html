@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>手写数字识别系统 · B07</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <h1>手写数字识别系统</h1>
+    <p class="subtitle">B07 · 传统特征（HOG）+ KNN/SVM 基线 · Keras 轻量 CNN 对照</p>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-tab="recognize">识别工作台</button>
+    <button class="tab" data-tab="pad">手写画板</button>
+    <button class="tab" data-tab="eval">实验评估</button>
+    <button class="tab" data-tab="records">已保存结果</button>
+  </nav>
+</header>
+
+<div id="modelWarning" class="warning hidden"></div>
+
+<main>
+  <!-- ================= 识别工作台 ================= -->
+  <section id="tab-recognize" class="tab-panel active">
+    <div class="layout">
+      <!-- 参数面板 -->
+      <aside class="card params">
+        <h2>算法参数</h2>
+        <label class="field">
+          <span>分类器</span>
+          <select id="classifier"></select>
+        </label>
+        <p class="hint" id="classifierDesc"></p>
+
+        <label class="field">
+          <span>二值化方式</span>
+          <select id="binaryMode">
+            <option value="otsu">Otsu 全局阈值</option>
+            <option value="adaptive">局部自适应阈值</option>
+            <option value="manual">手动阈值</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>手动阈值 <b id="thresholdVal">128</b></span>
+          <input type="range" id="threshold" min="0" max="255" value="128" disabled>
+        </label>
+
+        <label class="field">
+          <span>分割方式</span>
+          <select id="segmentMode">
+            <option value="connected">连通域分析</option>
+            <option value="projection">垂直投影切分</option>
+            <option value="none">整图作为单字符</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>最小字符面积（像素）</span>
+          <input type="number" id="minArea" min="1" max="2000" value="30">
+        </label>
+
+        <label class="check">
+          <input type="checkbox" id="morphOpen" checked>
+          <span>形态学开运算去噪</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="invertAuto" checked>
+          <span>自动识别黑白极性</span>
+        </label>
+
+        <div class="divider"></div>
+        <p class="hint">
+          参数改变后点击「开始识别」重新处理。阈值仅在「手动阈值」模式下生效。
+        </p>
+      </aside>
+
+      <!-- 输入面板 -->
+      <div class="card input">
+        <h2>数据输入</h2>
+        <div id="dropzone" class="dropzone" tabindex="0">
+          <p class="dz-title">点击选择图片，或把图片拖到这里</p>
+          <p class="hint">支持 PNG / JPG / BMP，单个或多个数字均可</p>
+        </div>
+        <input type="file" id="fileInput" accept="image/*" hidden>
+        <div class="row">
+          <button id="btnRecognize" class="primary">开始识别</button>
+          <button id="btnReset">重置</button>
+        </div>
+        <div class="divider"></div>
+        <h3>示例图像</h3>
+        <p class="hint" id="sampleHint">（运行 scripts/evaluate.py 后会生成多字符样例）</p>
+        <div class="samples" id="samples"></div>
+      </div>
+
+      <!-- 图像展示 -->
+      <div class="card view">
+        <h2>中间过程与结果</h2>
+        <div class="overlay-wrap">
+          <img id="imgOverlay" alt="标注结果">
+          <span class="placeholder" id="overlayPlaceholder">识别后在此显示字符框与预测</span>
+        </div>
+        <div class="thumbs">
+          <figure>
+            <img id="imgInput" alt="输入图">
+            <figcaption>输入（灰度 + 补边）</figcaption>
+          </figure>
+          <figure>
+            <img id="imgBinary" alt="二值化">
+            <figcaption>二值化前景</figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <!-- 结果面板 -->
+      <div class="card result">
+        <h2>识别结果</h2>
+        <div class="sequence" id="sequence">—</div>
+        <div class="meta" id="meta">尚未识别</div>
+        <div class="digits" id="digits"></div>
+        <div class="divider"></div>
+        <div class="row wrap">
+          <button id="btnSave">保存结果</button>
+          <button id="btnCsv">下载结果 CSV</button>
+          <button id="btnPng">下载标注图 PNG</button>
+        </div>
+        <div class="hint" id="saveStatus"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 手写画板 ================= -->
+  <section id="tab-pad" class="tab-panel">
+    <div class="layout two">
+      <div class="card">
+        <h2>手写输入（鼠标 / 触屏）</h2>
+        <p class="hint">在白板上写数字（可写多位，间距稍大），然后点击识别。</p>
+        <canvas id="pad" width="560" height="300"></canvas>
+        <div class="row">
+          <button id="btnPadRecognize" class="primary">识别画板</button>
+          <button id="btnPadClear">清空</button>
+          <button id="btnPadPen">画笔：粗</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>画板识别结果</h2>
+        <div class="sequence" id="padSequence">—</div>
+        <div class="meta" id="padMeta">尚未识别</div>
+        <div class="overlay-wrap small">
+          <img id="padOverlay" alt="画板标注结果">
+          <span class="placeholder" id="padPlaceholder">识别后显示标注</span>
+        </div>
+        <div class="digits" id="padDigits"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 实验评估 ================= -->
+  <section id="tab-eval" class="tab-panel">
+    <div class="layout two">
+      <div class="card">
+        <h2>测试集准确率对比</h2>
+        <p class="hint">MNIST 官方 10000 张测试集，训练阶段未使用。</p>
+        <div id="evalTable">加载中…</div>
+      </div>
+      <div class="card">
+        <h2>鲁棒性实验（噪声 / 几何变化）</h2>
+        <p class="hint" id="evalRobustHint">加载中…</p>
+        <div id="evalRobust"></div>
+      </div>
+      <div class="card wide">
+        <h2>混淆矩阵</h2>
+        <div id="evalConfusion"></div>
+      </div>
+      <div class="card wide">
+        <h2>多字符整串识别验证</h2>
+        <p class="hint">
+          用 MNIST 单数字合成白底黑字整串图，走完整的“预处理 → 分割 → 识别”链路，
+          用于验证分割流程（B07 实施边界要求）。
+        </p>
+        <div id="evalMulti"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 已保存结果 ================= -->
+  <section id="tab-records" class="tab-panel">
+    <div class="layout two">
+      <div class="card">
+        <h2>已保存的识别记录</h2>
+        <p class="hint">保存位置：results/records/*.json 与 results/records.csv</p>
+        <div class="row"><button id="btnRefreshRecords">刷新列表</button></div>
+        <div id="recordList" class="record-list">暂无记录</div>
+      </div>
+      <div class="card">
+        <h2>记录详情</h2>
+        <pre id="recordDetail" class="record-detail">点击左侧记录查看详情</pre>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <span>数字图像处理及应用 · 期末综合课程设计 · 选题 B07</span>
+  <span id="health">—</span>
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

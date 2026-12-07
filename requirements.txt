@@ -1,0 +1,17 @@
+# 依赖说明：Python 3.12（TensorFlow 在 3.13/3.15 上支持不完善，请勿使用系统默认的 3.15）
+# 安装：py -3.12 -m venv .venv && .venv\Scripts\python -m pip install -r requirements.txt
+tensorflow==2.22.0
+keras==3.16.0
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.9.1
+scikit-image==0.26.0
+pillow==13.0.0
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34
+jinja2==3.1.6
+joblib==1.6.0
+# 仅用于生成报告插图（scripts/make_figures.py），不参与识别流程
+matplotlib==3.11.2
+requests==2.34.2
